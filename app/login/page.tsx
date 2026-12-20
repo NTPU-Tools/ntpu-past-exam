@@ -178,7 +178,7 @@ const LoginPage = () => {
                       )}
                     />
                     <FormMessage>{form.formState.errors.root?.message}</FormMessage>
-                    <Button className="w-full" disabled={isLoading}>
+                    <Button type="submit" className="w-full" disabled={isLoading}>
                       {isLoading && <Loader2 className="animate-spin" />}
                       登入
                     </Button>
