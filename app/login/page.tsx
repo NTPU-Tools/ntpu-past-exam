@@ -16,7 +16,7 @@ import { useToast } from "@/components/ui/use-toast";
 import ServiceTermDialog from "@/containers/Dialogs/ServiceTermDialog";
 import { loginSchema } from "@/schemas/login";
 import userStore from "@/store/userStore";
-import { setCookie } from "@/utils/cookie";
+import { storeAccessToken } from "@/api-client/session";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useGoogleLogin } from "@react-oauth/google";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -48,9 +48,7 @@ const LoginPage = () => {
       setIsLoading(true);
       const data = await instance.postForm("/login", values);
       setUserData(data);
-      setCookie("ntpu-past-exam-access-token", data.access_token, 30);
-      setCookie("ntpu-past-exam-refresh-token", data.refresh_token, 365);
-      instance.defaults.headers.authorization = `Bearer ${data.access_token}`;
+      storeAccessToken(data.access_token);
       toast({ title: "登入成功" });
       setTimeout(() => { window.location.href = "/"; }, 1000);
     } catch (e) {
@@ -74,9 +72,7 @@ const LoginPage = () => {
           code,
           redirect_uri: `${window.location.origin}/login`,
         });
-        setCookie("ntpu-past-exam-access-token", data.access_token, 30);
-        setCookie("ntpu-past-exam-refresh-token", data.refresh_token, 365);
-        instance.defaults.headers.authorization = `Bearer ${data.access_token}`;
+        storeAccessToken(data.access_token);
         toast({ title: "登入成功" });
         setTimeout(() => { window.location.href = "/"; }, 1000);
       } catch (e) {

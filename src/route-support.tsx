@@ -1,6 +1,6 @@
 import { ReactNode, useEffect, useState } from "react"
 import { Outlet, useLocation, useNavigate, useParams } from "react-router-dom"
-import { getCookie } from "@/utils/cookie"
+import { getAccessToken, verifySession } from "@/api-client/session"
 import { useDocumentTitle } from "@/hooks/useDocumentTitle"
 
 const API = process.env.NEXT_PUBLIC_API_ORIGIN
@@ -24,7 +24,7 @@ function useFetchedTitle<T = any>(url?: string) {
       return
     }
 
-    const accessToken = getCookie("ntpu-past-exam-access-token")
+    const accessToken = getAccessToken()
 
     fetch(url, {
       headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
@@ -121,20 +121,12 @@ export function AppGuard({ children }: { children: ReactNode }) {
 
     async function verify() {
       const pathname = location.pathname
-      const accessToken = getCookie("ntpu-past-exam-access-token")
 
       if (pathname === "/login") {
-        if (!accessToken) {
-          if (active) setIsChecking(false)
-          return
-        }
-
+        // A signed-in user (or one whose refresh cookie is still valid) skips
+        // the login page.
         try {
-          const response = await fetch(`${API}/verify-token`, {
-            headers: { Authorization: `Bearer ${accessToken}` },
-          })
-
-          if (response.ok) {
+          if (await verifySession()) {
             navigate("/", { replace: true })
             return
           }
@@ -151,17 +143,10 @@ export function AppGuard({ children }: { children: ReactNode }) {
         return
       }
 
-      if (!accessToken) {
-        navigate("/login", { replace: true })
-        return
-      }
-
       try {
-        const response = await fetch(`${API}/verify-token`, {
-          headers: { Authorization: `Bearer ${accessToken}` },
-        })
+        const data = await verifySession()
 
-        if (!response.ok) {
+        if (!data) {
           navigate("/login", { replace: true })
           return
         }
@@ -170,8 +155,6 @@ export function AppGuard({ children }: { children: ReactNode }) {
           if (active) setIsChecking(false)
           return
         }
-
-        const data = await response.json()
 
         if (pathname.startsWith("/admin/")) {
           const departmentId = pathname.split("/admin/")[1]

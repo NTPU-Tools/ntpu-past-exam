@@ -18,7 +18,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/components/ui/use-toast";
 import userStore from "@/store/userStore";
-import { eraseCookie, getCookie } from "@/utils/cookie";
+import { getAccessToken, logoutSession } from "@/api-client/session";
 import { isEmpty } from "lodash-es";
 import { Loader2, Plus, SlidersHorizontal, UserRound } from "lucide-react";
 import Link from "next/link";
@@ -40,7 +40,7 @@ function SiteHeader() {
   const [draftDefaultAnonymous, setDraftDefaultAnonymous] = useState(false);
   const [prefSaving, setPrefSaving] = useState(false);
   const isLoginPage = pathname === "/login";
-  const accessToken = getCookie("ntpu-past-exam-access-token");
+  const accessToken = getAccessToken();
   const shouldFetch = accessToken && !isLoginPage;
   const { data, isLoading } = useSWR(
     shouldFetch ? swrKeys.userMe() : null,
@@ -61,9 +61,12 @@ function SiteHeader() {
     }
   }, [setUserData, data, toast]);
 
-  const logout = () => {
-    eraseCookie("ntpu-past-exam-access-token");
-    eraseCookie("ntpu-past-exam-refresh-token");
+  const logout = async () => {
+    try {
+      await logoutSession();
+    } catch {
+      // Local tokens are already cleared; the server session expires on its own.
+    }
     toast({ title: "已登出" });
     window.location.href = "/login";
   };
