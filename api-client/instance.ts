@@ -1,72 +1,70 @@
 /* eslint-disable no-unused-vars */
-import { eraseCookie, getCookie, setCookie } from "@/utils/cookie";
-import axios, { AxiosRequestConfig } from "axios";
+import {
+  getAccessToken,
+  refreshAccessToken,
+  SessionExpiredError,
+} from "@/api-client/session";
+import axios, { AxiosRequestConfig, InternalAxiosRequestConfig } from "axios";
 
 const baseURL = process.env.NEXT_PUBLIC_API_ORIGIN;
+// Auth endpoints answer 401 for bad credentials, not for an expired session.
+const REFRESH_EXCLUDED_ROUTES = ["/login", "/exchange", "/refresh", "/logout"];
+
+type RetryableRequestConfig = InternalAxiosRequestConfig & {
+  _retriedAfterRefresh?: boolean;
+};
 
 const instance = axios.create({
   baseURL,
   headers: {
     "Content-Type": "application/json",
-    timeout: 1000,
   },
-  // @ts-ignore
-  isTokenRefreshing: false,
   withCredentials: true,
 });
 
 instance.interceptors.request.use((config) => {
-  const token = getCookie("ntpu-past-exam-access-token");
+  const token = getAccessToken();
   if (token) {
     config.headers.authorization = `Bearer ${token}`;
   }
   return config;
 });
 
+const bearerToken = (config: InternalAxiosRequestConfig) => {
+  const header = config.headers?.authorization;
+  return typeof header === "string" ? header.replace(/^Bearer /, "") : null;
+};
+
 instance.interceptors.response.use(
   (response) => response.data as any,
-  (error) => {
-    const exceptApiRouteArray = ["login", "verify-token"];
+  async (error) => {
+    const config = error.config as RetryableRequestConfig | undefined;
+    const url = config?.url ?? "";
+
     if (
-      !exceptApiRouteArray.some((route) =>
-        error.response!.config.url!.includes(route),
-      )
+      error.response?.status !== 401 ||
+      !config ||
+      config._retriedAfterRefresh ||
+      REFRESH_EXCLUDED_ROUTES.some((route) => url.includes(route))
     ) {
-      if (error.response.status === 401) {
-        // @ts-ignore
-        const isTokenRefreshing = instance.defaults.isTokenRefreshing;
-        if (!isTokenRefreshing) {
-          // @ts-ignore
-          instance.defaults.isTokenRefreshing = true;
-          return axios
-            .post(`${baseURL}/refresh`, undefined, {
-              headers: {
-                Authorization: `Bearer ${getCookie(
-                  "ntpu-past-exam-refresh-token",
-                )}`,
-              },
-            })
-            .then((res) => {
-              const { access_token } = res.data;
-              setCookie("ntpu-past-exam-access-token", access_token, 30);
-              instance.defaults.headers.authorization = `Bearer ${access_token}`;
-              // @ts-ignore
-              instance.defaults.isTokenRefreshing = false;
-            })
-            .catch(() => {
-              // Logout when refresh token api is unauthorized
-              eraseCookie("ntpu-past-exam-access-token");
-              eraseCookie("ntpu-past-exam-refresh-token");
-              if (window.location.pathname !== "/login") {
-                window.location.href = "/login";
-              }
-            })
-            .finally(() => Promise.reject(error));
-        }
-      }
+      return Promise.reject(error);
     }
 
-    return Promise.reject(error);
+    try {
+      await refreshAccessToken(bearerToken(config));
+    } catch (refreshError) {
+      if (
+        refreshError instanceof SessionExpiredError &&
+        window.location.pathname !== "/login"
+      ) {
+        window.location.href = "/login";
+      }
+      return Promise.reject(error);
+    }
+
+    // The request interceptor attaches the freshly stored token on retry.
+    config._retriedAfterRefresh = true;
+    return instance.request(config);
   },
 );
 

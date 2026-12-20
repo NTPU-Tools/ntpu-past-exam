@@ -3,13 +3,13 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { swrKeys } from "@/lib/swr-keys";
-import { getCookie } from "@/utils/cookie";
+import { getAccessToken } from "@/api-client/session";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import useSWR from "swr";
 
 export function MainNav() {
-  const accessToken = getCookie("ntpu-past-exam-access-token");
+  const accessToken = getAccessToken();
   const router = useRouter();
   const params = useParams();
   const { data } = useSWR(accessToken ? swrKeys.visibleDepartments() : null, () =>
